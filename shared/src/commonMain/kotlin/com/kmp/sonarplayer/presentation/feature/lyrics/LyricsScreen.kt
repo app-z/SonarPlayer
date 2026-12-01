@@ -1,0 +1,187 @@
+package com.kmp.sonarplayer.presentation.feature.lyrics
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kmp.sonarplayer.domain.model.LyricsItem
+import com.kmp.sonarplayer.presentation.core.ObserveAsEvents
+import com.kmp.sonarplayer.presentation.core.SonarPlayerTheme
+import org.koin.compose.viewmodel.koinViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LyricsRoute(
+    onBack: () -> Unit,
+    viewModel: LyricsViewModel = koinViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    ObserveAsEvents(flow = viewModel.effects) { effect ->
+        when (effect) {
+            LyricsEffect.NavigateBack -> onBack()
+        }
+    }
+
+    LyricsScreen(state = state, onEvent = viewModel::onEvent)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LyricsScreen(
+    state: LyricsUiState,
+    onEvent: (LyricsEvent) -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Lyrics") },
+                navigationIcon = {
+                    IconButton(onClick = { onEvent(LyricsEvent.OnBackClick) }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+            )
+        }
+    ) { padding ->
+        when {
+            state.isLoading -> Box(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+
+            state.error != null -> Column(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = state.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+                FilledTonalButton(
+                    onClick = { onEvent(LyricsEvent.Retry) },
+                    modifier = Modifier.padding(top = 16.dp),
+                ) {
+                    Text("Retry")
+                }
+            }
+
+            else -> {
+                val lyrics = state.data
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (lyrics != null) {
+                        Text(
+                            text = lyrics.trackTitle,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            text = lyrics.artistName,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 24.dp),
+                        )
+
+                        if (lyrics.text.isBlank()) {
+                            EmptyLyrics()
+                        } else {
+                            Text(
+                                text = lyrics.text,
+                                style = MaterialTheme.typography.bodyLarge,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    } else {
+                        EmptyLyrics()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyLyrics() {
+    Text(
+        text = "No lyrics available",
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+    )
+}
+
+@Preview
+@Composable
+fun LyricsScreenPreview() {
+    SonarPlayerTheme {
+        LyricsScreen(
+            state = LyricsUiState(
+                data = LyricsItem(
+                    trackId = "1",
+                    trackTitle = "Electric Dream Soul",
+                    artistName = "Zaro",
+                    text = """
+                        City lights fade out
+                        We chase the sound of silence
+
+                        Electric dreams inside
+                        A world without a reason
+
+                        Hold on, hold on
+                        We run until the morning
+                    """.trimIndent(),
+                )
+            ),
+            onEvent = {},
+        )
+    }
+}
+
+@Preview
+@Composable
+fun LyricsScreenEmptyPreview() {
+    SonarPlayerTheme {
+        LyricsScreen(state = LyricsUiState(), onEvent = {})
+    }
+}

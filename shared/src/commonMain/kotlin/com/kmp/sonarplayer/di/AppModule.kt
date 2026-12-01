@@ -9,5 +9,6 @@ val appModule = module {
         libraryModule,
         playlistModule,
         playerModule,
+        lyricsModule,
     )
 }

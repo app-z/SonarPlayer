@@ -40,6 +40,8 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
+            // musicmeta: Android-only, not shared with commonMain/iOS.
+            implementation(libs.musicmeta.core)
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
