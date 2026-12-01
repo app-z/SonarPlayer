@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,6 +51,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun HomeRoute(
     onNavigateToPlayer: () -> Unit,
     onNavigateToPlaylist: (Playlist) -> Unit,
+    onOpenLyrics: (Track) -> Unit = {},
     viewModel: HomeViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -61,12 +63,16 @@ fun HomeRoute(
         }
     }
 
-    HomeScreen(state = state, onEvent = viewModel::onEvent)
+    HomeScreen(state = state, onEvent = viewModel::onEvent, onOpenLyrics = onOpenLyrics)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(state: HomeUiState, onEvent: (HomeEvent) -> Unit) {
+fun HomeScreen(
+    state: HomeUiState,
+    onEvent: (HomeEvent) -> Unit,
+    onOpenLyrics: (Track) -> Unit = {},
+) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -141,7 +147,11 @@ fun HomeScreen(state: HomeUiState, onEvent: (HomeEvent) -> Unit) {
                         }
                     } else {
                         items(tracks, key = { it.id + it.uri }) { track ->
-                            TrackRow(track) { onEvent(HomeEvent.PlayTrack(track)) }
+                            TrackRow(
+                                track = track,
+                                onLyricsClick = { onOpenLyrics(track) },
+                                onClick = { onEvent(HomeEvent.PlayTrack(track)) },
+                            )
                         }
                     }
                 }
@@ -203,7 +213,11 @@ private fun PlaylistCard(playlist: Playlist, onClick: () -> Unit) {
 }
 
 @Composable
-fun TrackRow(track: Track, onClick: () -> Unit) {
+fun TrackRow(
+    track: Track,
+    onLyricsClick: () -> Unit = {},
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -236,6 +250,10 @@ fun TrackRow(track: Track, onClick: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp),
         )
+        // Lyrics button on the right of every track row.
+        IconButton(onClick = onLyricsClick) {
+            Icon(Icons.Filled.Lyrics, contentDescription = "Lyrics")
+        }
     }
 }
 

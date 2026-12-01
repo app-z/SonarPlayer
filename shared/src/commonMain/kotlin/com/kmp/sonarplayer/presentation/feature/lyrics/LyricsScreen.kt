@@ -18,8 +18,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +39,7 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun LyricsRoute(
     onBack: () -> Unit,
+    trackId: String? = null,
     viewModel: LyricsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -47,7 +50,7 @@ fun LyricsRoute(
         }
     }
 
-    LyricsScreen(state = state, onEvent = viewModel::onEvent)
+    LyricsScreen(state = state, onEvent = viewModel::onEvent, trackId = trackId)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,7 +58,16 @@ fun LyricsRoute(
 fun LyricsScreen(
     state: LyricsUiState,
     onEvent: (LyricsEvent) -> Unit,
+    /** When set, entering the screen triggers [LyricsEvent.LoadLyrics] (DB-first; internet + cache on a miss). */
+    trackId: String? = null,
 ) {
+    // On entering the screen, load song + artist info.
+    if (trackId != null) {
+        LaunchedEffect(trackId) {
+            onEvent(LyricsEvent.LoadLyrics(trackId))
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -63,6 +75,15 @@ fun LyricsScreen(
                 navigationIcon = {
                     IconButton(onClick = { onEvent(LyricsEvent.OnBackClick) }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    // Force re-request / update song info from the service (bypass cache).
+                    TextButton(
+                        onClick = { onEvent(LyricsEvent.Refresh) },
+                        enabled = trackId != null && !state.isLoading,
+                    ) {
+                        Text("Обновить")
                     }
                 },
             )
@@ -121,6 +142,8 @@ fun LyricsScreen(
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 24.dp),
                         )
 
+                        ArtistInfoSection(artist = state.artist)
+
                         if (lyrics.text.isBlank()) {
                             EmptyLyrics()
                         } else {
@@ -136,6 +159,43 @@ fun LyricsScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ArtistInfoSection(artist: com.kmp.sonarplayer.domain.model.ArtistInfo?) {
+    if (artist == null) return
+    val country = artist.country?.takeIf { it.isNotBlank() }
+    val genres = artist.genres.filter { it.isNotBlank() }
+    val bio = artist.bio?.takeIf { it.isNotBlank() }
+    if (country == null && genres.isEmpty() && bio == null) return
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val subtitle = buildList {
+            if (country != null) add(country)
+            if (genres.isNotEmpty()) add(genres.take(3).joinToString(", "))
+        }.joinToString(" · ")
+        if (subtitle.isNotBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (bio != null) {
+            Text(
+                text = bio,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
         }
     }
 }

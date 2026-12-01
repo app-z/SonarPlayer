@@ -37,6 +37,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kmp.sonarplayer.domain.model.Playlist
+import com.kmp.sonarplayer.domain.model.Track
 import com.kmp.sonarplayer.presentation.core.ObserveAsEvents
 import com.kmp.sonarplayer.presentation.core.SampleData
 import com.kmp.sonarplayer.presentation.core.SonarPlayerTheme
@@ -50,6 +51,7 @@ fun PlaylistRoute(
     playlist: Playlist,
     onBack: () -> Unit,
     onNavigateToPlayer: () -> Unit,
+    onOpenLyrics: (Track) -> Unit = {},
     viewModel: PlaylistViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -62,7 +64,7 @@ fun PlaylistRoute(
         }
     }
 
-    PlaylistScreen(state = state, onEvent = viewModel::onEvent, onBack = onBack)
+    PlaylistScreen(state = state, onEvent = viewModel::onEvent, onBack = onBack, onOpenLyrics = onOpenLyrics)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,6 +73,7 @@ fun PlaylistScreen(
     state: PlaylistUiState,
     onEvent: (PlaylistEvent) -> Unit,
     onBack: () -> Unit = {},
+    onOpenLyrics: (Track) -> Unit = {},
 ) {
     val playlist = state.playlist
     Scaffold(
@@ -127,7 +130,11 @@ fun PlaylistScreen(
                 contentPadding = PaddingValues(bottom = 96.dp),
             ) {
                 items(state.tracks, key = { it.id + it.uri }) { track ->
-                    TrackRow(track) { onEvent(PlaylistEvent.PlayTrack(track)) }
+                    TrackRow(
+                        track = track,
+                        onLyricsClick = { onOpenLyrics(track) },
+                        onClick = { onEvent(PlaylistEvent.PlayTrack(track)) },
+                    )
                 }
             }
         }

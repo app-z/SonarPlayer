@@ -3,6 +3,7 @@ package com.kmp.sonarplayer
 import androidx.compose.ui.window.ComposeUIViewController
 import com.kmp.sonarplayer.data.IosMusicFolders
 import com.kmp.sonarplayer.di.appModule
+import com.kmp.sonarplayer.di.iosLyricsModule
 import com.kmp.sonarplayer.domain.repository.MusicRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,7 +16,7 @@ private var koinStarted = false
 
 fun MainViewController(): UIViewController {
     if (!koinStarted) {
-        startKoin { modules(appModule) }
+        startKoin { modules(appModule, iosLyricsModule) }
         koinStarted = true
     }
     return ComposeUIViewController { App() }

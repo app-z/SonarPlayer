@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kmp.sonarplayer.domain.model.Track
 import com.kmp.sonarplayer.presentation.core.ObserveAsEvents
 import com.kmp.sonarplayer.presentation.core.SampleData
 import com.kmp.sonarplayer.presentation.core.SonarPlayerTheme
@@ -45,6 +46,7 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun LibraryRoute(
     onNavigateToPlayer: () -> Unit,
+    onOpenLyrics: (Track) -> Unit = {},
     viewModel: LibraryViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -55,12 +57,16 @@ fun LibraryRoute(
         }
     }
 
-    LibraryScreen(state = state, onEvent = viewModel::onEvent)
+    LibraryScreen(state = state, onEvent = viewModel::onEvent, onOpenLyrics = onOpenLyrics)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen(state: LibraryUiState, onEvent: (LibraryEvent) -> Unit) {
+fun LibraryScreen(
+    state: LibraryUiState,
+    onEvent: (LibraryEvent) -> Unit,
+    onOpenLyrics: (Track) -> Unit = {},
+) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -129,7 +135,11 @@ fun LibraryScreen(state: LibraryUiState, onEvent: (LibraryEvent) -> Unit) {
                 }
             } else {
                 items(tracks, key = { it.id + it.uri }) { track ->
-                    TrackRow(track) { onEvent(LibraryEvent.PlayTrack(track)) }
+                    TrackRow(
+                        track = track,
+                        onLyricsClick = { onOpenLyrics(track) },
+                        onClick = { onEvent(LibraryEvent.PlayTrack(track)) },
+                    )
                 }
             }
         }

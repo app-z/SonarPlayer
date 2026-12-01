@@ -1,6 +1,7 @@
 package com.kmp.sonarplayer.data.musicmeta
 
 import android.content.ContentResolver
+import android.util.Log
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -104,7 +105,10 @@ class MusicMetaEnricher private constructor(
         forceRefresh: Boolean = false,
     ): MusicMetaLookup = withContext(Dispatchers.IO) {
         val query = queryFromFileName(fileName)
-        enrich(query, trackTypes, artistTypes, forceRefresh)
+        Log.d(TAG, "requestByFileName -> service: fileName='$fileName' parsed=${query.summary()} forceRefresh=$forceRefresh")
+        val result = enrich(query, trackTypes, artistTypes, forceRefresh)
+        Log.d(TAG, "requestByFileName <- service: ${result.summary()}")
+        result
     }
 
     /**
@@ -121,9 +125,19 @@ class MusicMetaEnricher private constructor(
         artistTypes: Set<EnrichmentType> = EnrichmentRequest.DEFAULT_ARTIST_TYPES,
         forceRefresh: Boolean = false,
     ): MusicMetaLookup? = withContext(Dispatchers.IO) {
-        val tags = readAudioFileTags(context, uri) ?: return@withContext null
-        val query = queryFromTags(tags, fileName) ?: return@withContext null
-        enrich(query, trackTypes, artistTypes, forceRefresh)
+        val tags = readAudioFileTags(context, uri) ?: run {
+            Log.d(TAG, "requestByMp3Tags -> service: uri=$uri fileName='$fileName' no usable mp3 tags read -> null (will fall back to file name)")
+            return@withContext null
+        }
+        Log.d(TAG, "requestByMp3Tags read local tags: uri=$uri fileName='$fileName' tags=$tags")
+        val query = queryFromTags(tags, fileName) ?: run {
+            Log.d(TAG, "requestByMp3Tags -> service: nothing usable in tags -> null (will fall back to file name)")
+            return@withContext null
+        }
+        Log.d(TAG, "requestByMp3Tags -> service: query=${query.summary()} forceRefresh=$forceRefresh")
+        val result = enrich(query, trackTypes, artistTypes, forceRefresh)
+        Log.d(TAG, "requestByMp3Tags <- service: ${result.summary()}")
+        result
     }
 
     /**
@@ -182,14 +196,21 @@ class MusicMetaEnricher private constructor(
         artistTypes: Set<EnrichmentType>,
         forceRefresh: Boolean,
     ): MusicMetaLookup {
+        Log.d(TAG, "enrich -> service: query=${query.summary()} trackTypes=$trackTypes artistTypes=$artistTypes forceRefresh=$forceRefresh")
         val track = trackLookup(query, trackTypes, forceRefresh)
         val artistName = query.artistQueryName?.takeIf { it.isNotBlank() }
         val artist = if (artistName != null) {
-            engine.artistProfile(name = artistName, types = artistTypes, forceRefresh = forceRefresh)
+            Log.d(TAG, "engine.artistProfile -> service: name='$artistName' types=$artistTypes forceRefresh=$forceRefresh")
+            val profile = engine.artistProfile(name = artistName, types = artistTypes, forceRefresh = forceRefresh)
+            Log.d(TAG, "engine.artistProfile <- service: name='$artistName' -> '${profile.name}' bio=${!profile.bio?.text.isNullOrBlank()} photo=${profile.photo?.url != null}")
+            profile
         } else {
+            Log.d(TAG, "engine.artistProfile skipped: no artistQueryName")
             null
         }
-        return MusicMetaLookup(query = query, track = track, artist = artist)
+        val result = MusicMetaLookup(query = query, track = track, artist = artist)
+        Log.d(TAG, "enrich <- service: ${result.summary()}")
+        return result
     }
 
     private suspend fun trackLookup(
@@ -198,36 +219,42 @@ class MusicMetaEnricher private constructor(
         forceRefresh: Boolean,
     ): TrackProfile? {
         // musicmeta track identity resolution requires BOTH title + artist; blank artist -> NotFound.
-        val title = query.title?.takeIf { it.isNotBlank() } ?: return null
-        val artist = query.artist?.takeIf { it.isNotBlank() } ?: return null
-        val results = engine.enrich(
-            EnrichmentRequest.forTrack(
-                title = title,
-                artist = artist,
-                album = query.album?.takeIf { it.isNotBlank() },
-                durationMs = query.durationMs,
-            ),
-            types,
-            forceRefresh,
+        val title = query.title?.takeIf { it.isNotBlank() }
+        val artist = query.artist?.takeIf { it.isNotBlank() }
+        if (title == null || artist == null) {
+            Log.d(TAG, "engine.enrich(track) skipped: title/artist blank (title=$title artist=$artist) -> no track request")
+            return null
+        }
+        val request = EnrichmentRequest.forTrack(
+            title = title,
+            artist = artist,
+            album = query.album?.takeIf { it.isNotBlank() },
+            durationMs = query.durationMs,
         )
-        return TrackProfile(title = title, artist = artist, results = results)
+        Log.d(TAG, "engine.enrich(track) -> service: title='$title' artist='$artist' album='${query.album}' durationMs=${query.durationMs} types=$types forceRefresh=$forceRefresh")
+        val results = engine.enrich(request, types, forceRefresh)
+        Log.d(TAG, "engine.enrich(track) <- service: results=$results")
+        return TrackProfile(title = title, artist = artist, results = results).also { Log.d(TAG, "trackLookup <- service: ${it.summary()}") }
     }
 
     private fun queryFromFileName(fileName: String): MusicMetaQuery {
         val cleaned = cleanBaseName(fileName)
+        // Split "Artist - Title" BEFORE stripping separators; then sanitize each part
+        // (remove dashes/other separators, collapse whitespace). A dash can't be both
+        // an artist/title separator and removed first.
         val parts = cleaned.split(ARTIST_TITLE_SEPARATOR, limit = 2)
         val (artist, title) = if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-            parts[0].trim() to parts[1].trim()
+            sanitizeSeparators(parts[0]) to sanitizeSeparators(parts[1])
         } else {
-            null to cleaned
+            null to sanitizeSeparators(cleaned)
         }
         return MusicMetaQuery(
             mode = QueryMode.BY_FILE_NAME,
             title = title.takeIf { it.isNotBlank() },
-            artist = artist,
+            artist = artist?.takeIf { it.isNotBlank() },
             // no "Artist - Title" split -> still let the author query run on the bare name,
             // but do NOT pretend it's an artist for track identity.
-            artistQueryName = artist ?: title.takeIf { it.isNotBlank() },
+            artistQueryName = (artist?.takeIf { it.isNotBlank() }) ?: title.takeIf { it.isNotBlank() },
             album = null,
             durationMs = null,
             sourceFileName = fileName,
@@ -256,7 +283,29 @@ class MusicMetaEnricher private constructor(
         )
     }
 
+    // ---------------- logging helpers ----------------
+
+    private fun MusicMetaQuery.summary(): String =
+        "mode=$mode title=${title?.let { "'$it'" }} artist=${artist?.let { "'$it'" }} " +
+            "artistQueryName=${artistQueryName?.let { "'$it'" }} album=${album?.let { "'$it'" }} " +
+            "durationMs=$durationMs sourceFileName=${sourceFileName?.let { "'$it'" }}"
+
+    private fun MusicMetaLookup.summary(): String =
+        "query={${query.summary()}} track=${track.summary()} artist=${artist?.name?.let { "'$it'" } ?: "null"}"
+
+    private fun TrackProfile?.summary(): String {
+        if (this == null) return "null"
+        val lp = lyrics?.plainLyrics
+        val ls = lyrics?.syncedLyrics
+        return "TrackProfile(title='$title' artist='$artist' " +
+            "lyricsPlain=${!lp.isNullOrBlank()}(${lp?.length ?: 0}ch) " +
+            "lyricsSynced=${!ls.isNullOrBlank()}(${ls?.length ?: 0}ch) " +
+            "instrumental=${lyrics?.isInstrumental} canonical=${runCatching { canonicalStatus.name }.getOrNull()})"
+    }
+
     companion object {
+        private const val TAG = "MusicMeta"
+
         /**
          * @param contact a URL or email MusicBrainz/Wikimedia can reach you at (required by those
          *   providers; folded into the User-Agent). No parentheses / line breaks. No API key needed
@@ -328,7 +377,8 @@ class MusicMetaEnricher private constructor(
 
         // ---------- filename parsing helpers ----------
 
-        private val ARTIST_TITLE_SEPARATOR = Regex("\\s+[-–—]\\s+")
+        // "Artist - Title", "Artist- Title", "Artist -Title", "Artist-Title" (dash needs no surrounding spaces)
+        private val ARTIST_TITLE_SEPARATOR = Regex("\\s*[-–—]\\s*")
         private val LEADING_TRACK_NUMBER = Regex("^\\s*\\d{1,3}(?!\\d)(?:\\s*[.\\-_)]\\s*|\\s+|$)")
 
         /** Strip extension, `_`->` `, surrounding noise and a leading track number. */
@@ -338,6 +388,14 @@ class MusicMetaEnricher private constructor(
             val noTrackNo = noExt.replace('_', ' ').trim().replace(LEADING_TRACK_NUMBER, "").trim()
             return noTrackNo.ifBlank { noExt.trim() }
         }
+
+        /** Strip extension/etc. stays in [cleanBaseName]; here remove dashes + other separators -> spaces, collapse whitespace. */
+        private val SEPARATORS = Regex("[\\p{P}\\p{S}]+")
+        private val WHITESPACE = Regex("\\s+")
+
+        /** Remove ALL dashes and other separators/punctuation; replace with spaces; collapse + trim. */
+        private fun sanitizeSeparators(s: String): String =
+            s.replace(SEPARATORS, " ").replace(WHITESPACE, " ").trim()
 
         // ---------- MediaMetadataRetriever plumbing ----------
 

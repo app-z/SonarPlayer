@@ -36,20 +36,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
 import com.kmp.sonarplayer.domain.model.Playlist
+import com.kmp.sonarplayer.domain.model.Track
 import com.kmp.sonarplayer.player.MusicPlayerController
+import com.kmp.sonarplayer.presentation.core.ObserveAsEvents
 import com.kmp.sonarplayer.presentation.core.SonarPlayerTheme
 import com.kmp.sonarplayer.presentation.feature.home.HomeRoute
 import com.kmp.sonarplayer.presentation.feature.library.LibraryRoute
+import com.kmp.sonarplayer.presentation.feature.lyrics.LyricsRoute
 import com.kmp.sonarplayer.presentation.feature.player.PlayerRoute
 import com.kmp.sonarplayer.presentation.feature.playlist.PlaylistRoute
 import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
 
 private sealed interface Screen {
     data object Home : Screen
     data object Library : Screen
     data class PlaylistDetail(val playlist: com.kmp.sonarplayer.domain.model.Playlist) : Screen
     data object Player : Screen
+    data class Lyrics(val trackId: String) : Screen
 }
 
 private enum class TopLevel { HOME, LIBRARY }
@@ -72,6 +78,7 @@ private fun SonarPlayerApp() {
 
     fun push(screen: Screen) { stack = stack + screen }
     fun pop() { if (stack.size > 1) stack = stack.dropLast(1) }
+    fun openLyrics(track: Track) { push(Screen.Lyrics(track.id)) }
 
     val topLevel = when (current) {
         Screen.Library -> TopLevel.LIBRARY
@@ -113,17 +120,27 @@ private fun SonarPlayerApp() {
                 Screen.Home -> HomeRoute(
                     onNavigateToPlayer = { push(Screen.Player) },
                     onNavigateToPlaylist = { push(Screen.PlaylistDetail(it)) },
+                    onOpenLyrics = ::openLyrics,
                 )
 
-                Screen.Library -> LibraryRoute(onNavigateToPlayer = { push(Screen.Player) })
+                Screen.Library -> LibraryRoute(
+                    onNavigateToPlayer = { push(Screen.Player) },
+                    onOpenLyrics = ::openLyrics,
+                )
 
                 is Screen.PlaylistDetail -> PlaylistRoute(
                     playlist = screen.playlist,
                     onBack = { pop() },
                     onNavigateToPlayer = { push(Screen.Player) },
+                    onOpenLyrics = ::openLyrics,
                 )
 
                 Screen.Player -> PlayerRoute(onBack = { pop() })
+
+                is Screen.Lyrics -> LyricsRoute(
+                    onBack = { pop() },
+                    trackId = screen.trackId,
+                )
             }
         }
     }

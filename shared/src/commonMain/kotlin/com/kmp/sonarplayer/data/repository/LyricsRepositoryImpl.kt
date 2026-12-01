@@ -1,22 +1,23 @@
 package com.kmp.sonarplayer.data.repository
 
-import com.kmp.sonarplayer.domain.model.LyricsItem
+import com.kmp.sonarplayer.domain.model.SongWithArtist
+import com.kmp.sonarplayer.domain.model.Track
 import com.kmp.sonarplayer.domain.repository.LyricsNotAvailableException
 import com.kmp.sonarplayer.domain.repository.LyricsRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
- * Offline implementation.
+ * Fallback implementation used on platforms without a local database.
  *
- * No lyrics source is wired in yet (the app plays local device audio and there is
- * no embedded `.lrc`/`.txt` reader or remote lyrics API). Until a real source is
- * plugged in, every request honestly reports that no lyrics are available.
- * Wire a real implementation here (e.g. read a `.lrc` file next to the track or
- * call a remote lyrics API) without touching domain or presentation.
+ * No persistent database and no internet source are wired in here, so nothing is
+ * ever cached and [observeSongAndArtist] always emits `null`. On Android this is
+ * replaced by a Room-backed implementation (see `androidApp` `RoomLyricsRepository`).
  */
 class LyricsRepositoryImpl : LyricsRepository {
 
-    override suspend fun getLyrics(trackId: String): Result<LyricsItem> =
-        Result.failure(
-            LyricsNotAvailableException("No lyrics source is connected for track '$trackId'")
-        )
+    override fun observeSongAndArtist(track: Track): Flow<SongWithArtist?> = flowOf(null)
+
+    override suspend fun ensureSongAndArtist(track: Track, forceRefresh: Boolean): Result<Unit> =
+        Result.failure(LyricsNotAvailableException("No song source is connected for track '${track.id}'"))
 }

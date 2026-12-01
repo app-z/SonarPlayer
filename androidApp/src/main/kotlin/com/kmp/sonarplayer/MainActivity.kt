@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.net.Uri
 import androidx.lifecycle.lifecycleScope
 import com.kmp.sonarplayer.di.appModule
+import com.kmp.sonarplayer.musicmeta.androidMusicMetaModule
 import com.kmp.sonarplayer.domain.repository.MusicRepository
 import com.kmp.sonarplayer.player.AndroidAudioContext
 import kotlinx.coroutines.launch
@@ -37,7 +38,7 @@ class MainActivity : ComponentActivity() {
         if (GlobalContext.getOrNull() == null) {
             startKoin {
                 androidContext(applicationContext)
-                modules(appModule)
+                modules(appModule, androidMusicMetaModule)
             }
         }
 
