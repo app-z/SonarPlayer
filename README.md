@@ -4,6 +4,10 @@
 
 Приложение воспроизводит **аудиофайлы, найденные на самом устройстве**, показывает библиотеку по папкам, автоматические плейлисты, полноэкранный плеер и экран **Lyrics**. На Android дополнительно подтягиваются тексты и сведения о песне/артисте из интернета и кэшируются локально.
 
+## Скриншот
+
+![Скриншот SonarPlayer](screens/Screenshot1.png)
+
 ---
 
 ## Что умеет приложение
@@ -26,7 +30,7 @@
 - **Playlist** (`presentation/feature/playlist`): обложка-заглушка, название, `N tracks` + общая длительность, `Shuffle`, `Play`, список треков, Lyrics. Кнопка `Play` (`PlaylistEvent.PlayAll(shuffle=false)`) ставит очередь с начала; `Shuffle` (`PlayAll(shuffle=true)`) вызывает `toggleShuffle()` и ставит очередь с начала (переключает флаг, не гарантирует включение).
 - **Player / Now Playing** (`presentation/feature/player`): обложка-заглушка, название, артист, `N/M` позиция в очереди, перемотка slider-ом (`SeekToFraction`), текущее время/длительность, `Shuffle`, `Previous`, `Play/Pause`, `Next`, `Repeat`; ошибки воспроизведения. Кнопка back возвращает назад; отдельного экрана очереди нет (`PlayerEffect.OpenQueue` не открывает UI).
 - **MiniPlayer**: над навигацией, если есть текущий трек и открыт не Player; название/артист, `Play/Pause`, тап открывает Player.
-- **Lyrics** (`presentation/feature/lyrics`): заголовок `Lyrics`, back, `Retry`, `Обновить` (force refresh, bypass cache); по центру название/артист; блок сведений об авторе (страна, до 3 жанров, биография); plain-текст песни сохраняет разбивку на куплеты пустой строкой; `No lyrics available`; загрузка; ошибка. Синхронизированный LRC (`lyricsSynced`) кэшируется, но **не отображается** как karaoke/синхронизированный текст; обычный текст берётся из `lyricsPlain`.
+- **Lyrics** (`presentation/feature/lyrics`): заголовок `Lyrics`, back, `Retry`, кнопка-иконка `Refresh` (force refresh, bypass cache); по центру название/артист; блок сведений об авторе (страна, до 3 жанров, биография); plain-текст песни сохраняет разбивку на куплеты пустой строкой; `No lyrics available`; загрузка; ошибка. Синхронизированный LRC (`lyricsSynced`) кэшируется, но **не отображается** как karaoke/синхронизированный текст; обычный текст берётся из `lyricsPlain`.
 
 ### Воспроизведение
 
@@ -42,10 +46,10 @@
 
 ### Тексты и метаданные (Lyrics) + кэш
 
-- **Android**: `RoomLyricsRepository` + Room SQLite `musicmeta_cache.db`, таблицы `songs` + `artists`, `@Upsert`, reactive `Flow`, keyed by `queryKey = track.id`. Cache-first: DB -> UI; на промах `ensureSongAndArtist` -> интернет -> запись в Room -> повторная эмиссия. `forceRefresh` перезапрашивает источник, игнорируя cache. `LyricsNotAvailableException`, если ничего не найдено и нечего кэшировать.
-- **Источник Android-only**: `musicmeta-core` (`io.github.famesjranko:musicmeta-core`, `EnrichmentEngine.withDefaultProviders()`) — keyless-провайдеры включая **MusicBrainz**, **LRCLIB** (lyrics), **Wikipedia** и др.; `contact` для User-Agent = `androidContext().packageName`. Приложение само не использует Ktor; сетевой доступ `INTERNET` для musicmeta. (Отдельный `MusicMetaCachedRepository` с TTL 7 дней существует, но в Koin для `LyricsRepository` подключён `RoomLyricsRepository`.)
+- **Android**: `RoomLyricsRepository` + Room SQLite `musicmeta_cache.db`, таблицы `songs` + `artists`, `@Upsert`, reactive `Flow`, keyed by `queryKey = track.id`; Room `version = 2`, `fallbackToDestructiveMigration()` (без миграций, при апгрейде БД пересоздаётся), схемы в `androidApp/schemas`. Cache-first: DB -> UI; на промах `ensureSongAndArtist` -> интернет -> запись в Room -> повторная эмиссия. `forceRefresh` перезапрашивает источник, игнорируя cache. `LyricsNotAvailableException`, если ничего не найдено и нечего кэшировать.
+- **Источник Android-only**: `musicmeta-core` (`io.github.famesjranko:musicmeta-core`, `EnrichmentEngine.Builder().contact(...).withDefaultProviders().build()`) — keyless-провайдеры включая **MusicBrainz**, **LRCLIB** (lyrics), **Wikipedia** и др.; `contact` для User-Agent = `androidContext().packageName`. Обёртка `MusicMetaEnricher` (`MusicMetaEnrichment.android.kt`, `com.kmp.sonarplayer.data.musicmeta`, shared `androidMain`). Приложение само не использует Ktor; сетевой доступ `INTERNET` для musicmeta. (Отдельный `MusicMetaCachedRepository` с TTL 7 дней существует, но в Koin для `LyricsRepository` подключён `RoomLyricsRepository`.)
 - **Запрос идентификации**: сначала реальные аудиотеги локального файла (`MediaMetadataRetriever`; title/artist/albumArtist/album/composer/genre/duration/year; `Unknown artist` не отправляется), затем fallback по имени файла (`title`, display name; расширение убирается, `_`->` `, ведущий номер трека удаляется, best-effort split `Artist - Title`, `-`/`–`/`—`); full song требует title + artist; если тегов нет, а артист/альбом есть, название может быть взято из имени файла; ничего не выдумывается.
-- Кэшируются песня (`SongEntity`/`SongInfo`: title, artist, album, duration, genres, `lyricsPlain`, `lyricsSynced`, `lyricsInstrumental`, `musicBrainzId`, `isrc`, `wikidataId`, `fetchedAtMs`; `canonicalStatus` хранится в `SongEntity`, но не выводится в `SongInfo`/UI) и автор (`ArtistEntity`/`ArtistInfo`: name normalized lowercase + collapsed whitespace, bio + source, genres, country ISO-3166-1 alpha-2, photoUrl, `musicBrainzId`, `wikidataId`, members `name (role)`, canonicalStatus, `fetchedAtMs`). UI показывает подмножество.
+- Кэшируются песня (`SongEntity`: `queryKey`, `cacheSource`, title, `artist`, `artistName`, album, duration, genres, `lyricsPlain`, `lyricsSynced`, `lyricsInstrumental`, `musicBrainzId`, `isrc`, `wikidataId`, `fetchedAtMs`; `SongInfo` (domain): `id`, title, `artistName`, album, duration, genres, `lyricsPlain`, `lyricsSynced`, `lyricsInstrumental`, `musicBrainzId`, `isrc`, `wikidataId`, `fetchedAtMs`; `canonicalStatus` хранится в `SongEntity`, но не выводится в `SongInfo`/UI) и автор (`ArtistEntity`/`ArtistInfo`: name normalized lowercase + collapsed whitespace, bio + source, genres, country ISO-3166-1 alpha-2, photoUrl, `musicBrainzId`, `wikidataId`, members `name (role)`, canonicalStatus, `fetchedAtMs`). UI показывает подмножество.
 - **iOS**: `LyricsRepositoryImpl` no-database fallback — `observeSongAndArtist` всегда `null`, `ensureSongAndArtist` возвращает `Result.failure(LyricsNotAvailableException)`. Экран Lyrics открывается, но источника текстов/метаданных нет.
 
 ### Архитектура
@@ -53,12 +57,13 @@
 **Clean Architecture + MVVM/MVI**, shared `commonMain`, платформенные `androidMain` / `iosMain`, `expect/actual`, **Koin DI**, **Kotlin Coroutines + Flow**, Compose Multiplatform Material3.
 
 - `domain`: `model`, `repository`, `usecase`. Модели `Track`, `AudioFolder`, `Playlist`, `PlaybackState`, `RepeatMode`, `SongInfo`, `ArtistInfo`, `SongWithArtist`, `LyricsItem`. `MusicRepository`, `LyricsRepository`; `GetTracksUseCase`, `GetAudioFoldersUseCase`, `GetPlaylistsUseCase`, `RefreshLibraryUseCase`, `GetLyricsUseCase`.
-- `data`: `DeviceMusicScanner`, `MusicRepositoryImpl`, `LyricsRepositoryImpl`; Android `musicmeta` в `androidApp`; iOS `IosMusicFolders`.
+- `data`: `DeviceMusicScanner`, `MusicRepositoryImpl`, `LyricsRepositoryImpl`; Android `musicmeta` (`MusicMetaEnricher` в shared `androidMain`, Room-кэш в `androidApp`); iOS `IosMusicFolders`.
 - `presentation`: `feature/home|library|playlist|player|lyrics`, `core` (`SonarPlayerTheme`, `formatDuration`, `SampleData`, `ObserveAsEvents`), `ViewModel` + `StateFlow` + `Channel`, `*Route`/`*Screen`.
+- `util`: `AppLog` (Android -> `android.util.Log`, iOS -> `println`).
 - DI: `appModule` + `musicModule`, `homeModule`, `libraryModule`, `playlistModule`, `playerModule`, `lyricsModule`; Android добавляет `androidMusicMetaModule`; iOS добавляет `iosLyricsModule`.
-- **Android**: `MainActivity`, `AndroidAudioContext`, `MediaPlayer`, `MediaStore`, permissions, `Room`, `MusicMetaEnricher`, `RoomLyricsRepository`, `MusicMetaDatabase`/`SongEntity`/`ArtistEntity`/`SongDao`/`ArtistDao`, KSP.
+- **Android** (`androidApp` `com.kmp.sonarplayer`): `MainActivity`, `PlaybackService` (`com.kmp.sonarplayer.player`, Media3 `MediaSessionService`), KSP, permissions. `androidApp` `com.kmp.sonarplayer.musicmeta`: `androidMusicMetaModule`, `RoomLyricsRepository`, `MusicMetaDatabase`, `SongEntity`, `ArtistEntity`, `SongDao`/`ArtistDao` (`MusicMetaDao.kt`), `MusicMetaCachedRepository`, Room. Shared `androidMain`: `DeviceMusicScanner`, `PlatformAudioPlayer` (`android.media.MediaPlayer`), `AndroidAudioContext`, `MusicMetaEnricher`, `MediaStore`.
 - **iOS**: `MainViewController`, `ComposeUIViewController`, SwiftUI `ContentView`, `FolderPicker`, `addIosMusicFolder`, `refreshIosMusicLibrary`, `AVAudioPlayer`, framework `Shared`, targets `iosArm64` + `iosSimulatorArm64`.
-- **Технологии**: Kotlin `2.4.21`, KMP, Compose Multiplatform `1.12.2`, Material3 `1.12.0-alpha03`, Koin `4.0.0`, kotlinx-coroutines `1.10.2`, AGP `9.1.1`, KSP, Room `2.8.5`, musicmeta `0.14.0`, Android `minSdk 26`, `compileSdk/targetSdk 37`, Gradle Version Catalog `gradle/libs.versions.toml`, `minifyEnabled=false`.
+- **Технологии**: Kotlin `2.4.21`, KMP, Compose Multiplatform `1.12.2`, Material3 `1.12.0-alpha03`, Koin `4.0.0`, kotlinx-coroutines `1.10.2`, AGP `9.1.1`, KSP `2.3.14`, Room `2.8.5`, AndroidX Media3 `1.11.1`, musicmeta `0.14.0`, Android `minSdk 26`, `compileSdk/targetSdk 37`, Gradle Version Catalog `gradle/libs.versions.toml`, `minifyEnabled=false`.
 - Тема: `SonarPlayerTheme`, Material3 dark/light, палитра purple/blue; `formatDuration` `m:ss`/`h:mm:ss`.
 
 ---
@@ -67,11 +72,11 @@
 
 Это Kotlin Multiplatform проект для Android + iOS.
 
-* [`/androidApp`](./androidApp) — Android-приложение: `MainActivity`, ресурсы, `com.kmp.sonarplayer.musicmeta`, Room; applicationId `com.kmp.sonarplayer`, `SonarPlayer`.
+* [`/androidApp`](./androidApp) — Android-приложение: `MainActivity`, `com.kmp.sonarplayer.player.PlaybackService`, ресурсы, `com.kmp.sonarplayer.musicmeta` (Room-кэш + `androidMusicMetaModule`), Room; applicationId `com.kmp.sonarplayer`, `SonarPlayer`.
 * [`/iosApp`](./iosApp) — iOS-приложение: SwiftUI-оболочка + `ComposeUIViewController`, `PRODUCT_NAME=SonarPlayer`, `PRODUCT_BUNDLE_IDENTIFIER=com.kmp.sonarplayer.SonarPlayer$(TEAM_ID)`.
 * [`/shared`](./shared/src) — общий Compose Multiplatform код и бизнес-логика.
   - [`commonMain`](./shared/src/commonMain/kotlin) — общий Kotlin/Compose код; ресурсы `composeResources`.
-  - [`androidMain`](./shared/src/androidMain/kotlin) — Android-specific; [`iosMain`](./shared/src/iosMain/kotlin) — iOS-specific.
+  - [`androidMain`](./shared/src/androidMain/kotlin) — Android-specific (в т.ч. `MusicMetaEnricher`, `PlatformAudioPlayer`, `AndroidAudioContext`); [`iosMain`](./shared/src/iosMain/kotlin) — iOS-specific.
   - `androidHostTest`, `androidDeviceTest`, `commonTest`, `iosTest`.
 * [`screens`](./screens) — скриншоты.
 * `.opencode/AGENTS.md` — project rules/agent notes.
@@ -100,8 +105,5 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 - Нет user-created playlists/favorites, нет постоянного хранения очереди, нет sleep timer/speed/equalizer, нет cover art. Android-фоновое воспроизведение использует Media3 `MediaSessionService`, но очередь/позиция не персистятся; iOS background audio отдельно не настроен.
 - Lyrics UI показывает plain text + artist info; synced LRC кэшируется, но не отображается.
 - Android metadata/lyrics internet + Room cache — только Android; iOS Lyrics без источника.
-- UI-строки приложения на английском; один action `Обновить` на экране Lyrics на русском; нет локализаций.
-
+- UI-строки приложения на английском
 ---
-
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
