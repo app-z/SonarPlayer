@@ -8,7 +8,7 @@ import androidx.room.RoomDatabase
 /** Android-only Room database caching musicmeta song + author records. */
 @Database(
     entities = [SongEntity::class, ArtistEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class MusicMetaDatabase : RoomDatabase() {
@@ -20,6 +20,8 @@ abstract class MusicMetaDatabase : RoomDatabase() {
 
         fun create(context: Context, name: String = DATABASE_NAME): MusicMetaDatabase =
             Room.databaseBuilder(context.applicationContext, MusicMetaDatabase::class.java, name)
+                // No migrations: on version upgrade just drop the old database and recreate it.
+                .fallbackToDestructiveMigration()
                 .build()
     }
 }
