@@ -1,6 +1,7 @@
 package com.kmp.sonarplayer
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -17,6 +18,7 @@ import com.kmp.sonarplayer.di.appModule
 import com.kmp.sonarplayer.musicmeta.androidMusicMetaModule
 import com.kmp.sonarplayer.domain.repository.MusicRepository
 import com.kmp.sonarplayer.player.AndroidAudioContext
+import com.kmp.sonarplayer.player.PlaybackService
 import kotlinx.coroutines.launch
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.GlobalContext
@@ -28,6 +30,9 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) refreshLibrary()
         }
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -43,6 +48,7 @@ class MainActivity : ComponentActivity() {
         }
 
         requestAudioPermission()
+        requestNotificationPermission()
         requestAllFilesAccessIfPossible()
 
         setContent {
@@ -67,7 +73,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        startPlaybackService()
         refreshLibrary()
+    }
+
+    private fun startPlaybackService() {
+        startService(Intent(this, PlaybackService::class.java))
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     private fun requestAudioPermission() {

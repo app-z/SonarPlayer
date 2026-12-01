@@ -37,7 +37,8 @@
 - **Shuffle**: случайный следующий индекс для ручного `next()` (не равный текущему); не перемешивает саму очередь и не влияет на автоматический переход при завершении трека.
 - `previous` перематывает в начало, если позиция > 3 сек, иначе переходит к предыдущему; `seekTo` клампится к `0..duration`.
 - **Движок**: Android — `android.media.MediaPlayer`; iOS — `AVFAudio.AVAudioPlayer`. `PlatformAudioPlayer` `expect/actual`. Android `content://`, `file://`, `http(s)`, `android.resource`; iOS `file://`, path, URL.
-- Очередь, позиция, shuffle/repeat **не персистятся**; нет фоновой службы, MediaSession/медиа-кнопок, уведомлений, sleep timer, скорости, эквалайзера, избранного; обложки не загружаются (заглушка `MusicNote`).
+- Очередь, позиция, shuffle/repeat **не персистятся**; нет sleep timer, скорости, эквалайзера, избранного; обложки не загружаются (заглушка `MusicNote`).
+- **Android background**: `androidApp` добавляет AndroidX Media3 `PlaybackService : MediaSessionService`, `mediaPlayback` foreground service, `MediaSession`, `MediaButtonReceiver`, `MediaStyle`-уведомление через `DefaultMediaNotificationProvider`, permissions `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`. Управление: play/pause, previous, next, seek, repeat/shuffle; тап открывает `MainActivity`. Android 13+ требует runtime-запрос `POST_NOTIFICATIONS`. Сам сервис не реализует второй `MediaPlayer`; он адаптирует shared `MusicPlayerController`. Очередь и состояние по-прежнему не персистятся.
 
 ### Тексты и метаданные (Lyrics) + кэш
 
@@ -96,7 +97,7 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 ## Текущие ограничения (соответствуют коду)
 
 - Аудио только с устройства; нет стриминговых источников/облака/радио, podcasts-подписок отдельно от папок, редактирования тегов, записи. (`MediaPlayer` технически умеет `http(s)`, но приложение создаёт треки только из локальных файлов.)
-- Нет user-created playlists/favorites, нет постоянного хранения очереди, нет выделенной background/foreground-службы воспроизведения, media buttons/notifications и гарантированного фонового воспроизведения, нет sleep timer/speed/equalizer, нет cover art.
+- Нет user-created playlists/favorites, нет постоянного хранения очереди, нет sleep timer/speed/equalizer, нет cover art. Android-фоновое воспроизведение использует Media3 `MediaSessionService`, но очередь/позиция не персистятся; iOS background audio отдельно не настроен.
 - Lyrics UI показывает plain text + artist info; synced LRC кэшируется, но не отображается.
 - Android metadata/lyrics internet + Room cache — только Android; iOS Lyrics без источника.
 - UI-строки приложения на английском; один action `Обновить` на экране Lyrics на русском; нет локализаций.

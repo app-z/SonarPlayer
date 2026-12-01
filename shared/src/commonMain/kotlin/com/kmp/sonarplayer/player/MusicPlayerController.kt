@@ -100,7 +100,7 @@ class MusicPlayerController {
         }
     }
 
-    private fun moveTo(index: Int, autoPlay: Boolean) {
+    fun moveTo(index: Int, autoPlay: Boolean = true) {
         val s = _state.value
         if (s.queue.isEmpty()) return
         val target = index.coerceIn(0, s.queue.lastIndex)
@@ -177,17 +177,20 @@ class MusicPlayerController {
         seekTo((fraction.coerceIn(0f, 1f) * _state.value.durationMs).toLong())
     }
 
-    fun toggleShuffle() = _state.update { it.copy(shuffle = !it.shuffle) }
+    fun toggleShuffle() = setShuffle(!_state.value.shuffle)
 
-    fun cycleRepeatMode() = _state.update {
-        it.copy(
-            repeatMode = when (it.repeatMode) {
-                RepeatMode.OFF -> RepeatMode.ALL
-                RepeatMode.ALL -> RepeatMode.ONE
-                RepeatMode.ONE -> RepeatMode.OFF
-            }
-        )
+    fun setShuffle(shuffle: Boolean) = _state.update { it.copy(shuffle = shuffle) }
+
+    fun cycleRepeatMode() {
+        val next = when (_state.value.repeatMode) {
+            RepeatMode.OFF -> RepeatMode.ALL
+            RepeatMode.ALL -> RepeatMode.ONE
+            RepeatMode.ONE -> RepeatMode.OFF
+        }
+        setRepeatMode(next)
     }
+
+    fun setRepeatMode(repeatMode: RepeatMode) = _state.update { it.copy(repeatMode = repeatMode) }
 
     fun stop() {
         platform.stop()
