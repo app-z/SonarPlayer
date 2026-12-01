@@ -98,22 +98,6 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 96.dp),
                 ) {
-                    // Filter chips (template: Chill / Workout / Focus)
-                    item(key = "chips") {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(HOME_CHIPS) { chip ->
-                                FilterChip(
-                                    selected = state.selectedChip == chip,
-                                    onClick = { onEvent(HomeEvent.SelectChip(chip)) },
-                                    label = { Text(chip) },
-                                )
-                            }
-                        }
-                    }
-
                     // Section: For You
                     if (state.playlists.isNotEmpty()) {
                         item(key = "for-you-title") {
