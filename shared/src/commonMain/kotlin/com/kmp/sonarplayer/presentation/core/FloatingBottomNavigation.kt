@@ -31,7 +31,7 @@ fun FloatingBottomNavigation(
         modifier = modifier
             .background(Color.Transparent)
             .fillMaxWidth()
-            .padding(horizontal = 64.dp, vertical = 16.dp) // Отступы от краев экрана
+            .padding(horizontal = 92.dp, vertical = 16.dp) // Отступы от краев экрана
             .navigationBarsPadding(), // Отступ под системные кнопки навигации
     ) {
         // Без серого Material-ripple поверх пилюли при нажатии
@@ -39,7 +39,7 @@ fun FloatingBottomNavigation(
         NavigationBar(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(80.dp) // фиксированная высота, бар не раздувается
+                .height(50.dp) // фиксированная высота, бар не раздувается
                 .clip(RoundedCornerShape(50))
                 .background(NavigationBarBg)
                 .border(

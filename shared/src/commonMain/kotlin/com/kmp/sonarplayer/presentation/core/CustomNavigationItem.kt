@@ -24,7 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 // Размеры капсулы
-private val PillHeight = 32.dp
+private val PillHeight = 42.dp
 private val PillWidthSelected = 56.dp
 private val IconBoxWidth = 48.dp
 
